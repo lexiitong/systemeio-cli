@@ -17,7 +17,8 @@ docs/.vitepress/cache
 *.zip
 .envrc
 .windsurf
-.claude
+.claude/*
+!.claude/commands/
 .cortex
 
 # Database files
