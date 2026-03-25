@@ -57,7 +57,9 @@ opencli systemeio transactions          # Sales transactions
 opencli systemeio subscriptions         # Active subscriptions
 
 opencli systemeio campaigns             # Email campaigns
-opencli systemeio newsletters           # Sent newsletters
+opencli systemeio campaign-steps <id>   # Campaign steps (subject, delay, mailingId)
+opencli systemeio newsletters           # Newsletters with stats (sent, opened, clicks)
+opencli systemeio mailing-stats <id>    # Detailed email stats (open/click/bounce rates)
 
 opencli systemeio rules                 # Automation rules
 opencli systemeio workflows             # Workflows

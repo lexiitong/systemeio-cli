@@ -82,8 +82,25 @@ opencli systemeio subscriptions       # Active subscriptions
 
 ### Email Marketing
 ```bash
+opencli systemeio newsletters         # Newsletters (with sent, opened, clicks)
 opencli systemeio campaigns           # Email campaigns
-opencli systemeio newsletters         # Sent newsletters
+opencli systemeio campaign-steps 123  # Steps in a campaign (subject, delay, mailingId)
+opencli systemeio mailing-stats 911170  # Detailed stats for any email:
+                                      #   open rate, click rate, bounced, spam reports
+```
+
+Example output for `mailing-stats`:
+```
+┌──────────────────┬────────┬───────┐
+│ Metric           │ Value  │ Count │
+├──────────────────┼────────┼───────┤
+│ Subject          │ ...    │       │
+│ Emails Sent      │ 4624   │       │
+│ Open Rate        │ 25.15% │ 1219  │
+│ Click Rate       │ 6.04%  │ 293   │
+│ Bounced Rate     │ 0.41%  │ 20    │
+│ Spam Report Rate │ 0.57%  │ 2     │
+└──────────────────┴────────┴───────┘
 ```
 
 ### Automation
@@ -204,7 +221,7 @@ src/clis/systemeio/
 ├── contacts.ts       # contacts, contacts-count, contact-fields
 ├── funnels.ts        # funnels, funnel-detail, funnel-steps, funnel-stats
 ├── transactions.ts   # transactions, subscriptions
-├── emails.ts         # campaigns, newsletters
+├── emails.ts         # campaigns, campaign-steps, newsletters, mailing-stats
 ├── automation.ts     # rules, workflows
 └── connect.ts        # setup, browsers, launch
 ```
