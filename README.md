@@ -1,262 +1,191 @@
-# Systeme.io CLI
+# Openclifier
 
-> Turn [Systeme.io](https://systeme.io) into a command-line interface. Query contacts, funnels, sales, campaigns, and automation — all from your terminal or via AI agents.
+> Turn **any website** into a command-line interface. Clone this repo, point an AI agent at it, and get a working CLI in minutes.
 
-Built on [OpenCLI](https://github.com/jackwener/opencli) — the framework that turns any website into a CLI by reusing your browser's logged-in session.
+Built on [OpenCLI](https://github.com/jackwener/opencli) — the framework that turns websites into CLIs by reusing your browser's logged-in session. No API keys, no credentials stored.
 
-## Why?
+## How It Works
 
-Systeme.io's API is limited. This CLI gives you **full programmatic access** to your dashboard data by connecting to your authenticated browser session. No API keys needed, no credentials stored — it talks to systeme.io through your Chrome session.
+```
+CLI command → Daemon (localhost:19825) → Chrome Extension → Your Browser → Website API → Structured output
+```
 
-**Perfect for AI agents**: Claude Code, Cursor, Windsurf, or any AI tool can use these commands to answer questions about your systeme.io account in natural language.
+Your browser does all the authentication. The CLI only receives the data.
 
-## Quick Start
+## Quick Start: Build a CLI for Any Website
 
 ```bash
 # 1. Clone and install
-git clone https://github.com/lexiitong/systemeio-cli.git
-cd systemeio-cli
+git clone https://github.com/lexiitong/openclifier.git mysite-cli
+cd mysite-cli
 npm install
 npm run build
 
-# 2. Connect your browser (choose one method)
-
-# Method A: Chrome Extension (recommended)
+# 2. Connect your browser
 # → Open chrome://extensions → Enable Developer Mode
 # → Click "Load unpacked" → select the extension/ folder
-# → Log into systeme.io in Chrome
+# → Log into your target website in Chrome
 
-# Method B: CDP Direct (any Chromium browser, no extension)
-# → Launch: npx tsx src/main.ts systemeio launch chrome
-# → Log into systeme.io in the launched browser
-# → Set: export OPENCLI_CDP_ENDPOINT=http://127.0.0.1:9222
-
-# 3. Test
-npx tsx src/main.ts systemeio me
+# 3. Let AI build your adapters
+# In Claude Code, open the project and run:
+/new-site https://mysite.com
 ```
 
-## Commands
+The `/new-site` slash command walks you (and your AI agent) through the entire process:
+1. **Discover** the website's internal API endpoints
+2. **Build** CLI commands that call those endpoints
+3. **Integrate** with AI agents (AGENT.md, slash commands)
 
-### Account
+### When done, push to your own repo
+
 ```bash
-opencli systemeio me                  # Account info
-opencli systemeio domains             # Your domains
-opencli systemeio notifications       # Notifications
+# Create a new repo on GitHub, then:
+git remote set-url origin https://github.com/yourname/mysite-cli.git
+git push -u origin main
 ```
 
-### Contacts (CRM)
+## What's Inside
+
+### Framework
+| File | Purpose |
+|------|---------|
+| `PLAYBOOK.md` | Complete methodology guide (API discovery, adapter building, AI integration) |
+| `src/clis/_template/` | Starter adapter files — copy and customize for your site |
+| `scripts/discover-api.ts.template` | Reusable API discovery script |
+| `.claude/commands/new-site.md` | AI-guided slash command for bootstrapping |
+
+### Reference Implementation (Systeme.io)
+
+A complete, working adapter for [systeme.io](https://systeme.io) is included as a reference. It covers all the patterns you'll need:
+
+| Pattern | Example | File |
+|---------|---------|------|
+| Fetch helpers (utils) | `sioFetch()`, `sioList()` | `src/clis/systemeio/utils.ts` |
+| Account / user info | `opencli systemeio me` | `account.ts` |
+| Paginated lists | `opencli systemeio contacts --limit 50` | `contacts.ts` |
+| Detail by ID | `opencli systemeio funnel-detail 123` | `funnels.ts` |
+| Stats / analytics | `opencli systemeio funnel-stats 123` | `funnels.ts` |
+| DOM scraping (SSR) | `opencli systemeio mailing-stats 911170` | `emails.ts` |
+| Filters | `opencli systemeio funnels --active` | `funnels.ts` |
+| Browser helpers | `opencli systemeio launch chrome` | `connect.ts` |
+| AI slash command | `/sio what are my funnels?` | `.claude/commands/sio.md` |
+
+### All Systeme.io Commands
+
 ```bash
-opencli systemeio contacts            # List contacts (email, name, tags, status)
-opencli systemeio contacts --limit 50 # With pagination
-opencli systemeio contacts-count      # Total count (e.g. 8,362)
-opencli systemeio contact-fields      # Custom field definitions
+# Account
+opencli systemeio me                    # Account info
+opencli systemeio domains               # Your domains
+opencli systemeio notifications         # Notifications
+
+# Contacts (CRM)
+opencli systemeio contacts --limit 50   # List contacts
+opencli systemeio contacts-count        # Total count
+opencli systemeio contact-fields        # Custom field definitions
+
+# Funnels
+opencli systemeio funnels               # List all funnels
+opencli systemeio funnels --active      # Active funnels only
+opencli systemeio funnel-detail 123     # Funnel details
+opencli systemeio funnel-steps 123      # Steps in a funnel
+opencli systemeio funnel-stats 123      # Per-step analytics (views, sales, revenue)
+
+# Email Marketing
+opencli systemeio newsletters           # Newsletters (with sent, opened, clicks)
+opencli systemeio campaigns             # Email campaigns
+opencli systemeio campaign-steps 123    # Steps in a campaign
+opencli systemeio mailing-stats 911170  # Detailed email stats (open/click/bounce rates)
+
+# Sales & Payments
+opencli systemeio transactions          # Sales transactions
+opencli systemeio subscriptions         # Active subscriptions
+
+# Automation
+opencli systemeio rules                 # Automation rules
+opencli systemeio workflows             # Workflows
 ```
 
-### Funnels
-```bash
-opencli systemeio funnels             # List all funnels
-opencli systemeio funnels --active    # Active funnels only
-opencli systemeio funnel-detail 123   # Funnel details
-opencli systemeio funnel-steps 123    # List steps in a funnel
-opencli systemeio funnel-stats 123    # Per-step analytics:
-                                      #   page views, opt-ins, conversion rates,
-                                      #   sales, revenue, earnings per pageview
+## The 3-Phase Process
+
+> Full details in [PLAYBOOK.md](PLAYBOOK.md)
+
+### Phase 1: API Discovery
+
+Find the website's internal API endpoints using:
+- **Browser DevTools** — Network tab, filter by Fetch/XHR
+- **Automated probing** — Script that brute-forces endpoint patterns
+- **XHR interception** — Capture client-side API calls
+- **DOM scraping** — For SSR pages (Next.js, Nuxt) where data is in HTML
+
+### Phase 2: Build Adapters
+
+Create TypeScript adapters in `src/clis/<site>/`:
+```typescript
+import { cli, Strategy } from '../../registry.js';
+import { apiList } from './utils.js';
+
+cli({
+  site: 'mysite',
+  name: 'items',
+  description: 'List items',
+  domain: 'mysite.com',
+  strategy: Strategy.COOKIE,
+  args: [{ name: 'limit', type: 'int', default: 50 }],
+  columns: ['id', 'name', 'status'],
+  func: async (page, args) => {
+    await page.goto('https://mysite.com/dashboard');
+    return apiList(page, '/items', { limit: Number(args.limit) });
+  },
+});
 ```
 
-Example output for `funnel-stats`:
-```
-┌─────────────────────┬───────────┬────────┬───────────┬───────┬───────────┬─────────┐
-│ Name                │ PageViews │ OptIns │ OptInRate │ Sales │ SalesRate │ Revenue │
-├─────────────────────┼───────────┼────────┼───────────┼───────┼───────────┼─────────┤
-│ Landing Page        │ 1418      │ 0      │ -         │ -     │ -         │ -       │
-│ Order Form          │ 28        │ 0      │ -         │ 5     │ 18%       │ €88.00  │
-│ ── TOTAL            │           │        │           │       │           │ €122.00 │
-└─────────────────────┴───────────┴────────┴───────────┴───────┴───────────┴─────────┘
-```
+### Phase 3: AI Agent Integration
 
-### Sales & Payments
-```bash
-opencli systemeio transactions        # Sales transactions
-opencli systemeio subscriptions       # Active subscriptions
-```
-
-### Email Marketing
-```bash
-opencli systemeio newsletters         # Newsletters (with sent, opened, clicks)
-opencli systemeio campaigns           # Email campaigns
-opencli systemeio campaign-steps 123  # Steps in a campaign (subject, delay, mailingId)
-opencli systemeio mailing-stats 911170  # Detailed stats for any email:
-                                      #   open rate, click rate, bounced, spam reports
-```
-
-Example output for `mailing-stats`:
-```
-┌──────────────────┬────────┬───────┐
-│ Metric           │ Value  │ Count │
-├──────────────────┼────────┼───────┤
-│ Subject          │ ...    │       │
-│ Emails Sent      │ 4624   │       │
-│ Open Rate        │ 25.15% │ 1219  │
-│ Click Rate       │ 6.04%  │ 293   │
-│ Bounced Rate     │ 0.41%  │ 20    │
-│ Spam Report Rate │ 0.57%  │ 2     │
-└──────────────────┴────────┴───────┘
-```
-
-### Automation
-```bash
-opencli systemeio rules               # Automation rules (triggers → actions)
-opencli systemeio workflows           # Workflows
-```
-
-### Connection Helpers
-```bash
-opencli systemeio setup               # Step-by-step setup guide
-opencli systemeio browsers            # List available browsers & Chrome profiles
-opencli systemeio launch chrome       # Launch Chrome with CDP debugging
-opencli systemeio launch brave        # Launch Brave with CDP debugging
-opencli systemeio launch chrome --profile "Work"  # Specific Chrome profile
-```
+- `AGENT.md` — Command reference for any AI tool (Claude, Cursor, Windsurf)
+- `.claude/commands/<site>.md` — Slash command for natural language queries
+- `CLAUDE.md` — Full project context for AI agents working in the repo
 
 ## Output Formats
 
 All commands support multiple output formats:
 
 ```bash
-opencli systemeio funnels             # Table (default, human-readable)
-opencli systemeio funnels -f json     # JSON (for scripts & AI agents)
-opencli systemeio funnels -f yaml     # YAML
-opencli systemeio funnels -f csv      # CSV
-opencli systemeio funnels -f md       # Markdown
-```
-
-## AI Agent Integration
-
-### Claude Code
-
-A slash command is included. Use it directly:
-
-```
-/sio how many contacts do I have?
-/sio what are my best performing funnels?
-/sio show me recent sales
-```
-
-### Any AI Agent (Cursor, Windsurf, etc.)
-
-The `AGENT.md` file at the project root provides instructions that any AI tool will pick up automatically. The agent learns to:
-
-1. Translate natural language → opencli commands
-2. Look up funnel IDs by name before querying stats
-3. Chain commands for multi-step analysis
-4. Present results conversationally
-
-### Programmatic / Scripts
-
-```bash
-# Get funnel stats as JSON, pipe to jq
-opencli systemeio funnel-stats 4732269 -f json | jq '.[].revenue'
-
-# Export contacts to CSV
-opencli systemeio contacts --limit 1000 -f csv > contacts.csv
-
-# Quick revenue check
-opencli systemeio transactions -f json | jq '[.[].amount | tonumber] | add'
+opencli mysite items              # Table (default)
+opencli mysite items -f json      # JSON (for scripts & AI)
+opencli mysite items -f csv       # CSV
+opencli mysite items -f yaml      # YAML
+opencli mysite items -f md        # Markdown
 ```
 
 ## Browser Connection
 
-Two methods — choose what works for you:
+### Method A: Chrome Extension (Recommended)
 
-### Method A: Chrome Extension (Recommended for personal use)
+1. Open `chrome://extensions` → Enable Developer Mode
+2. Click **Load unpacked** → select the `extension/` folder
+3. Log into your target website
+4. Run `opencli doctor` to verify
 
-1. Open `chrome://extensions` in Chrome
-2. Enable **Developer Mode** (top-right toggle)
-3. Click **Load unpacked** → select the `extension/` folder from this repo
-4. Log into systeme.io in Chrome
-5. Run `opencli doctor` to verify
-
-### Method B: CDP Direct (Best for sharing / teams)
-
-No extension needed. Works with Chrome, Brave, Edge, or Chromium.
+### Method B: CDP Direct (No extension needed)
 
 ```bash
-# Launch browser with debugging
-opencli systemeio launch chrome
-
-# Or with a specific Chrome profile
-opencli systemeio launch chrome --profile "Work"
-
-# Set the connection endpoint
+opencli <site> launch chrome                  # Launch with debugging
 export OPENCLI_CDP_ENDPOINT=http://127.0.0.1:9222
-
-# Now all commands work
-opencli systemeio me
+opencli <site> me                             # Now commands work
 ```
 
-## How It Works
-
-```
-You (CLI) → Daemon (localhost:19825) → Chrome Extension → Your Browser → systeme.io
-```
-
-1. **You run a command** — e.g. `opencli systemeio funnels`
-2. **OpenCLI daemon** relays it to the Chrome extension via WebSocket
-3. **Extension executes** `fetch()` in your browser with your logged-in cookies
-4. **Data comes back** as structured JSON → rendered as table/json/csv
-
-Your credentials **never leave the browser**. The CLI only receives the API response data.
+Works with Chrome, Brave, Edge, or any Chromium browser.
 
 ## Prerequisites
 
 - **Node.js** >= 20.0.0
-- **Chrome** (or any Chromium browser) — logged into systeme.io
-
-## Project Structure
-
-```
-src/clis/systemeio/
-├── utils.ts          # Shared API fetch helpers (sioFetch, sioList)
-├── account.ts        # me, domains, notifications
-├── contacts.ts       # contacts, contacts-count, contact-fields
-├── funnels.ts        # funnels, funnel-detail, funnel-steps, funnel-stats
-├── transactions.ts   # transactions, subscriptions
-├── emails.ts         # campaigns, campaign-steps, newsletters, mailing-stats
-├── automation.ts     # rules, workflows
-└── connect.ts        # setup, browsers, launch
-```
-
-## Adding New Commands
-
-1. Find the API endpoint (use browser DevTools → Network tab on systeme.io)
-2. Create/edit an adapter in `src/clis/systemeio/`
-3. Use `sioList()` for paginated endpoints or `sioFetch()` for single responses
-4. Run `npm run build`
-
-Example:
-```typescript
-import { cli, Strategy } from '../../registry.js';
-import { sioList } from './utils.js';
-
-cli({
-  site: 'systemeio',
-  name: 'my-command',
-  description: 'Description here',
-  domain: 'systeme.io',
-  strategy: Strategy.COOKIE,
-  args: [{ name: 'limit', type: 'int', default: 50 }],
-  columns: ['id', 'name'],
-  func: async (page, args) => {
-    await page.goto('https://systeme.io/dashboard');
-    return sioList(page, '/customer/endpoint/list', { limit: Number(args.limit) });
-  },
-});
-```
+- **Chrome** (or any Chromium browser)
+- **Claude Code** (or any AI coding assistant) — for the `/new-site` workflow
 
 ## Credits
 
 - Built on [OpenCLI](https://github.com/jackwener/opencli) by [@jackwener](https://github.com/jackwener)
-- Systeme.io API discovery and adapter development powered by Claude
+- Framework and methodology developed with Claude
 
 ## License
 
