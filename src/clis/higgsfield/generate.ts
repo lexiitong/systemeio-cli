@@ -151,35 +151,121 @@ async function setExtraFreeGens(page: IPage, enabled: boolean): Promise<string> 
 }
 
 /**
- * Set the number of images to generate by clicking the count button area.
- * The count shows as "1/4" — clicking cycles or opens a picker.
+ * Set the number of images using Increment/Decrement buttons.
  */
 async function setImageCount(page: IPage, count: number): Promise<void> {
   await page.evaluate(`
     (() => {
-      // Find the count button (displays as "1/4", "2/4", etc.)
-      const buttons = Array.from(document.querySelectorAll('form#image-form button'));
-      const countBtn = buttons.find(b => /^\\d+\\/\\d+$/.test(b.textContent?.trim() || ''));
-      if (!countBtn) return;
+      const form = document.querySelector('form#image-form');
+      if (!form) return;
 
-      // Parse current count
-      const match = countBtn.textContent?.trim()?.match(/(\\d+)\\/(\\d+)/);
+      const dec = form.querySelector('button[aria-label="Decrement"]');
+      const inc = form.querySelector('button[aria-label="Increment"]');
+
+      // Parse current count from the display (e.g. "1/4")
+      const countBtn = Array.from(form.querySelectorAll('button')).find(b => /^\\d+\\/\\d+$/.test(b.textContent?.trim() || ''));
+      const match = countBtn?.textContent?.trim()?.match(/(\\d+)\\/(\\d+)/);
       if (!match) return;
+
       const current = parseInt(match[1]);
       const max = parseInt(match[2]);
       const target = Math.min(${count}, max);
 
-      // Click to cycle through counts — each click increments, wrapping around
-      if (current !== target) {
-        const clicks = target > current
-          ? target - current
-          : (max - current + target);
-        for (let i = 0; i < clicks; i++) {
-          countBtn.click();
+      if (target < current && dec) {
+        for (let i = 0; i < current - target; i++) dec.click();
+      } else if (target > current && inc) {
+        for (let i = 0; i < target - current; i++) inc.click();
+      }
+    })()
+  `);
+}
+
+/**
+ * Select aspect ratio from the dropdown.
+ * Opens the listbox, finds the matching option, clicks it.
+ * Valid values: auto, 1:1, 3:4, 4:3, 2:3, 3:2, 9:16, 16:9, 5:4, 4:5, 21:9
+ */
+async function setAspectRatio(page: IPage, ratio: string): Promise<void> {
+  await page.evaluate(`
+    (() => {
+      const form = document.querySelector('form#image-form');
+      if (!form) return;
+
+      // Find the aspect ratio button (shows current ratio like "16:9" or "Auto")
+      const buttons = Array.from(form.querySelectorAll('button'));
+      const arBtn = buttons.find(b => {
+        const t = b.textContent?.trim() || '';
+        return /^\\d+:\\d+$/.test(t) || t === 'Auto';
+      });
+      if (!arBtn) return;
+
+      // If already the right value, skip
+      if (arBtn.textContent?.trim() === ${JSON.stringify(ratio)}) return;
+
+      // Open the dropdown
+      arBtn.click();
+    })()
+  `);
+
+  await new Promise(r => setTimeout(r, 500));
+
+  // Click the matching option
+  await page.evaluate(`
+    (() => {
+      const options = document.querySelectorAll('[role="option"]');
+      const target = ${JSON.stringify(ratio.toLowerCase() === 'auto' ? 'Auto' : ratio)};
+      for (const opt of options) {
+        if (opt.textContent?.trim() === target) {
+          opt.click();
+          return;
         }
       }
     })()
   `);
+
+  await new Promise(r => setTimeout(r, 300));
+}
+
+/**
+ * Select image quality from the dropdown.
+ * Valid values: 1K, 2K, 4K
+ */
+async function setQuality(page: IPage, quality: string): Promise<void> {
+  await page.evaluate(`
+    (() => {
+      const form = document.querySelector('form#image-form');
+      if (!form) return;
+
+      // Find the quality button (shows "1K", "2K", or "4K")
+      const buttons = Array.from(form.querySelectorAll('button'));
+      const qBtn = buttons.find(b => /^[124]K$/.test(b.textContent?.trim() || ''));
+      if (!qBtn) return;
+
+      // If already the right value, skip
+      if (qBtn.textContent?.trim() === ${JSON.stringify(quality)}) return;
+
+      // Open the dropdown
+      qBtn.click();
+    })()
+  `);
+
+  await new Promise(r => setTimeout(r, 500));
+
+  // Click the matching option (option text may include "Unlimited" suffix)
+  await page.evaluate(`
+    (() => {
+      const options = document.querySelectorAll('[role="option"]');
+      const target = ${JSON.stringify(quality)};
+      for (const opt of options) {
+        if (opt.textContent?.trim()?.startsWith(target)) {
+          opt.click();
+          return;
+        }
+      }
+    })()
+  `);
+
+  await new Promise(r => setTimeout(r, 300));
 }
 
 /**
@@ -319,6 +405,8 @@ cli({
   args: [
     { name: 'prompt', positional: true, required: true, help: 'Text prompt for image generation' },
     { name: 'model', default: 'nano_banana_2', help: 'Model to use (default: nano_banana_2)' },
+    { name: 'ratio', default: '16:9', help: 'Aspect ratio: auto, 1:1, 3:4, 4:3, 2:3, 3:2, 9:16, 16:9, 5:4, 4:5, 21:9' },
+    { name: 'quality', default: '2K', help: 'Image quality: 1K, 2K, 4K' },
     { name: 'count', type: 'int', default: 1, help: 'Number of images to generate (1-4)' },
     { name: 'unlimited', type: 'boolean', default: true, help: 'Use unlimited/free credits (default: true)' },
     { name: 'extra-free', type: 'boolean', default: false, help: 'Enable Extra free gens (adds 2 Seedream generations in parallel)' },
@@ -329,6 +417,8 @@ cli({
   func: async (page, args) => {
     const prompt = String(args.prompt);
     const model = String(args.model);
+    const ratio = String(args.ratio);
+    const quality = String(args.quality);
     const count = Math.min(4, Math.max(1, Number(args.count)));
     const unlimited = args.unlimited !== false;
     const extraFree = args['extra-free'] === true;
@@ -339,12 +429,14 @@ cli({
     await navigateToGenerator(page, model);
     await dismissModals(page);
 
+    // Set selectors
+    await setAspectRatio(page, ratio);
+    await setQuality(page, quality);
+    await setImageCount(page, count);
+
     // Set toggles
     await setUnlimited(page, unlimited);
     await setExtraFreeGens(page, extraFree);
-
-    // Set image count
-    await setImageCount(page, count);
 
     // Snapshot existing images before generation
     const beforeUrls = await snapshotImageUrls(page);
@@ -552,6 +644,8 @@ cli({
     { name: 'prompt', positional: true, required: true, help: 'Text prompt for image generation' },
     { name: 'reference', positional: true, required: true, help: 'Reference image: local file path (e.g. ./photo.jpg) or URL' },
     { name: 'model', default: 'nano_banana_2', help: 'Model to use' },
+    { name: 'ratio', default: '16:9', help: 'Aspect ratio: auto, 1:1, 3:4, 4:3, 2:3, 3:2, 9:16, 16:9, 5:4, 4:5, 21:9' },
+    { name: 'quality', default: '2K', help: 'Image quality: 1K, 2K, 4K' },
     { name: 'count', type: 'int', default: 1, help: 'Number of images to generate (1-4)' },
     { name: 'unlimited', type: 'boolean', default: true, help: 'Use unlimited/free credits' },
     { name: 'extra-free', type: 'boolean', default: false, help: 'Enable Extra free gens (adds 2 Seedream generations in parallel)' },
@@ -562,6 +656,8 @@ cli({
     const prompt = String(args.prompt);
     const reference = String(args.reference);
     const model = String(args.model);
+    const ratio = String(args.ratio);
+    const quality = String(args.quality);
     const count = Math.min(4, Math.max(1, Number(args.count)));
     const unlimited = args.unlimited !== false;
     const extraFree = args['extra-free'] === true;
@@ -575,6 +671,10 @@ cli({
 
     // Add the new reference image
     await addReferenceImage(page, reference);
+
+    // Set selectors
+    await setAspectRatio(page, ratio);
+    await setQuality(page, quality);
 
     // Set toggles
     await setUnlimited(page, unlimited);
