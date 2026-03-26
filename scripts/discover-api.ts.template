@@ -1,0 +1,126 @@
+/**
+ * API Discovery Script Template
+ *
+ * Usage: npx tsx scripts/discover-<sitename>.ts
+ *
+ * This script connects to your browser session and probes candidate API
+ * endpoints on a target website. Use it to map out the internal API before
+ * building CLI adapters.
+ *
+ * How to use:
+ * 1. Copy this file to scripts/discover-<sitename>.ts
+ * 2. Set BASE and DASHBOARD_URL
+ * 3. Add candidate endpoints to ENDPOINTS_TO_PROBE
+ * 4. Run with Chrome open and logged in
+ */
+import { BrowserBridge } from '../src/browser/mcp.js';
+import * as fs from 'node:fs';
+
+// ============ CONFIGURE THESE ============
+const BASE = 'https://example.com';          // Site base URL
+const API_PREFIX = '/api';                    // API path prefix (often /api, /v1, etc.)
+const DASHBOARD_URL = `${BASE}/dashboard`;    // Page to navigate to first (establishes session)
+const SITE_KEY = 'mysite';                    // For output file naming
+// =========================================
+
+const API_BASE = `${BASE}${API_PREFIX}`;
+
+// Add candidate endpoints here. Start with what you find in DevTools Network tab,
+// then add logical guesses based on patterns you see.
+const ENDPOINTS_TO_PROBE = [
+  // User / account
+  '/users/me',
+  '/account',
+  '/profile',
+
+  // Common list endpoints (adapt to your site)
+  // '/items?limit=10',
+  // '/projects?limit=10',
+  // '/contacts?limit=10',
+
+  // Dashboard / stats
+  // '/dashboard/stats',
+  // '/analytics/summary',
+];
+
+async function probe(page: any, endpoint: string): Promise<{
+  endpoint: string;
+  status: number;
+  keys: string[];
+  isArray: boolean;
+  preview: string;
+} | null> {
+  const url = `${API_BASE}${endpoint}`;
+  try {
+    const result = await page.evaluate(`
+      (async () => {
+        try {
+          const res = await fetch('${url}', { credentials: 'include' });
+          if (!res.ok) return JSON.stringify({ status: res.status });
+          const data = await res.json();
+          const keys = typeof data === 'object' && !Array.isArray(data) ? Object.keys(data) : [];
+          return JSON.stringify({
+            status: res.status,
+            keys,
+            isArray: Array.isArray(data),
+            preview: JSON.stringify(data).substring(0, 500)
+          });
+        } catch(e) { return JSON.stringify({ error: e.message }); }
+      })()
+    `) as string;
+
+    const r = JSON.parse(typeof result === 'string' ? result : JSON.stringify(result));
+    if (r.status === 200) {
+      return {
+        endpoint,
+        status: 200,
+        keys: r.keys || [],
+        isArray: r.isArray || false,
+        preview: r.preview || '',
+      };
+    }
+  } catch {}
+  return null;
+}
+
+async function main() {
+  const bridge = new BrowserBridge();
+  const page = await bridge.connect({ workspace: `${SITE_KEY}-discover` });
+
+  console.log(`Navigating to ${DASHBOARD_URL}...`);
+  await page.goto(DASHBOARD_URL);
+  await new Promise(r => setTimeout(r, 5000));
+
+  console.log(`\nProbing ${ENDPOINTS_TO_PROBE.length} API endpoints...\n`);
+
+  const working: Array<{
+    endpoint: string;
+    keys: string[];
+    isArray: boolean;
+    preview: string;
+  }> = [];
+
+  for (const ep of ENDPOINTS_TO_PROBE) {
+    const result = await probe(page, ep);
+    if (result) {
+      working.push(result);
+      console.log(`✓ ${ep}`);
+      console.log(`  Keys: [${result.keys.join(', ')}] | Array: ${result.isArray}`);
+      console.log(`  ${result.preview.substring(0, 300)}\n`);
+    } else {
+      console.log(`✗ ${ep}`);
+    }
+  }
+
+  console.log(`\n=== ${working.length}/${ENDPOINTS_TO_PROBE.length} endpoints working ===`);
+
+  // Save results
+  const outDir = `.opencli/explore/${SITE_KEY}`;
+  fs.mkdirSync(outDir, { recursive: true });
+  fs.writeFileSync(`${outDir}/discovery-results.json`, JSON.stringify(working, null, 2));
+  console.log(`\nSaved to ${outDir}/discovery-results.json`);
+
+  process.exit(0);
+}
+
+main().catch(e => { console.error(e); process.exit(1); });

@@ -1,0 +1,87 @@
+/**
+ * Shared utilities for {{SITE_NAME}} adapters.
+ *
+ * Replace {{API_BASE}} with your site's API base URL.
+ * Adapt pagination and error handling to match your site's API patterns.
+ */
+import type { IPage } from '../../types.js';
+import { CommandExecutionError } from '../../errors.js';
+
+const API_BASE = '{{API_BASE}}';
+
+/**
+ * Fetch a single API endpoint using the browser session.
+ */
+export async function apiFetch(
+  page: IPage,
+  path: string,
+  opts: { params?: Record<string, string | number | boolean> } = {},
+): Promise<unknown> {
+  const url = new URL(`${API_BASE}${path}`);
+  if (opts.params) {
+    for (const [k, v] of Object.entries(opts.params)) {
+      if (v !== undefined && v !== null && v !== '') {
+        url.searchParams.set(k, String(v));
+      }
+    }
+  }
+
+  const result = await page.evaluate(`
+    (async () => {
+      const res = await fetch(${JSON.stringify(url.toString())}, { credentials: 'include' });
+      if (!res.ok) return { __api_error: true, status: res.status, message: res.statusText };
+      return res.json();
+    })()
+  `);
+
+  if (result && typeof result === 'object' && (result as any).__api_error) {
+    const err = result as any;
+    throw new CommandExecutionError(`{{SITE_NAME}} API error: ${err.status} ${err.message}`);
+  }
+  return result;
+}
+
+/**
+ * Fetch a paginated list endpoint. Returns the items array.
+ *
+ * Adapt the pagination pattern to your site:
+ * - ?limit=N&offset=0        → offset-based
+ * - ?page=1&per_page=20      → page-based
+ * - ?pagination[limit]=N     → bracket notation
+ * - ?cursor=abc123           → cursor-based
+ */
+export async function apiList(
+  page: IPage,
+  path: string,
+  opts: { limit?: number; params?: Record<string, string | number | boolean> } = {},
+): Promise<unknown[]> {
+  const limit = opts.limit ?? 50;
+  const result = await apiFetch(page, path, {
+    params: { ...opts.params, limit },
+  }) as any;
+
+  // Adapt to your site's response shape:
+  const items = result?.items ?? result?.data ?? result?.results ?? result;
+  return Array.isArray(items) ? items : [];
+}
+
+/**
+ * Fetch with raw URL path (no URL encoding).
+ * Use when your site needs literal special chars like [] in query params.
+ */
+export async function apiFetchRaw(page: IPage, path: string): Promise<unknown> {
+  const fullUrl = `${API_BASE}${path}`;
+  const result = await page.evaluate(`
+    (async () => {
+      const res = await fetch(${JSON.stringify(fullUrl)}, { credentials: 'include' });
+      if (!res.ok) return { __api_error: true, status: res.status, message: res.statusText };
+      return res.json();
+    })()
+  `);
+
+  if (result && typeof result === 'object' && (result as any).__api_error) {
+    const err = result as any;
+    throw new CommandExecutionError(`{{SITE_NAME}} API error: ${err.status} ${err.message}`);
+  }
+  return result;
+}

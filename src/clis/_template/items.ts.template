@@ -1,0 +1,64 @@
+/**
+ * Example list + detail commands for {{SITE_NAME}}.
+ *
+ * This template shows the two most common patterns:
+ * 1. List with pagination and filtering
+ * 2. Detail view by ID
+ *
+ * Rename this file and adapt to your site's domain objects.
+ */
+import { cli, Strategy } from '../../registry.js';
+import { apiList, apiFetch } from './utils.js';
+
+// List command
+cli({
+  site: '{{SITE_KEY}}',
+  name: 'items',
+  description: 'List items',
+  domain: '{{DOMAIN}}',
+  strategy: Strategy.COOKIE,
+  args: [
+    { name: 'limit', type: 'int', default: 50, help: 'Number of items to return' },
+    // Add filters as needed:
+    // { name: 'status', help: 'Filter by status (active, archived)' },
+  ],
+  columns: ['id', 'name', 'status', 'createdAt'],
+  func: async (page, args) => {
+    await page.goto('https://{{DOMAIN}}/dashboard');
+    const params: Record<string, string | number | boolean> = {};
+    // if (args.status) params.status = String(args.status);
+    const items = await apiList(page, '/items', {
+      limit: Number(args.limit),
+      params,
+    });
+    return (items as any[]).map((item: any) => ({
+      id: item.id,
+      name: item.name ?? '',
+      status: item.status ?? '',
+      createdAt: item.created_at?.split('T')[0] ?? '',
+    }));
+  },
+});
+
+// Detail command
+cli({
+  site: '{{SITE_KEY}}',
+  name: 'item-detail',
+  description: 'Get item details',
+  domain: '{{DOMAIN}}',
+  strategy: Strategy.COOKIE,
+  args: [
+    { name: 'item-id', positional: true, required: true, help: 'Item ID' },
+  ],
+  columns: ['field', 'value'],
+  func: async (page, args) => {
+    await page.goto('https://{{DOMAIN}}/dashboard');
+    const item = await apiFetch(page, `/items/${args['item-id']}`) as any;
+    return [
+      { field: 'ID', value: item.id },
+      { field: 'Name', value: item.name ?? '' },
+      { field: 'Status', value: item.status ?? '' },
+      // Add more fields
+    ];
+  },
+});

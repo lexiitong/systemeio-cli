@@ -1,0 +1,28 @@
+/**
+ * Account / user commands for {{SITE_NAME}}.
+ *
+ * This is the first adapter to build — "me" is the quickest way to verify
+ * that browser connection and API access work end-to-end.
+ */
+import { cli, Strategy } from '../../registry.js';
+import { apiFetch } from './utils.js';
+
+cli({
+  site: '{{SITE_KEY}}',
+  name: 'me',
+  description: 'Show current user account info',
+  domain: '{{DOMAIN}}',
+  strategy: Strategy.COOKIE,
+  args: [],
+  columns: ['field', 'value'],
+  func: async (page) => {
+    await page.goto('https://{{DOMAIN}}/dashboard');
+    const u = await apiFetch(page, '/users/me') as any;
+    return [
+      { field: 'ID', value: u.id },
+      { field: 'Email', value: u.email ?? '' },
+      { field: 'Name', value: u.name ?? '' },
+      // Add more fields as discovered
+    ];
+  },
+});
