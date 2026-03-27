@@ -46,8 +46,8 @@ export async function sioFetch(
 
 /**
  * Fetch a paginated list endpoint. Returns the items array.
- * Uses the v2 cursor-based pagination when the requested limit exceeds a single page.
- * API page size is capped at 50, so we fetch multiple pages if needed.
+ * Supports cursor-based pagination via `pagination[startFrom]=<lastId>`
+ * when the requested limit exceeds a single page (max 50 per page).
  */
 export async function sioList(
   page: IPage,
@@ -67,7 +67,7 @@ export async function sioList(
     }
   }
 
-  // If requested limit fits in one page, use the simple v1 endpoint
+  // Single page: no cursor needed
   if (requestedLimit <= 50) {
     const paramParts = [`pagination[limit]=${pageSize}`, ...extraParams];
     const fullPath = `${path}?${paramParts.join('&')}`;
@@ -76,27 +76,23 @@ export async function sioList(
     return Array.isArray(items) ? items : [];
   }
 
-  // Multi-page: use the v2 cursor-based endpoint
+  // Multi-page: cursor-based pagination using pagination[startFrom]
   const allItems: unknown[] = [];
   let cursor: number | null = null;
 
   while (allItems.length < requestedLimit) {
     const paramParts = [`pagination[limit]=${pageSize}`, ...extraParams];
     if (cursor != null) {
-      paramParts.push(`pagination[order]=next`);
       paramParts.push(`pagination[startFrom]=${cursor}`);
     }
-    const fullPath = `${path}/v2?${paramParts.join('&')}`;
+    const fullPath = `${path}?${paramParts.join('&')}`;
     const result = await sioFetchRaw(page, fullPath) as Record<string, unknown>;
     const items = result?.items;
     if (!Array.isArray(items) || items.length === 0) break;
 
     allItems.push(...items);
+    if (!result?.hasMore) break;
 
-    const hasMore = result?.hasMore;
-    if (!hasMore) break;
-
-    // Use the last item's id as cursor for next page
     const lastItem = items[items.length - 1] as Record<string, unknown>;
     cursor = lastItem?.id as number;
     if (cursor == null) break;

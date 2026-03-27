@@ -68,9 +68,12 @@ opencli systemeio workflows             # Workflows
 ### API Base & Patterns
 - Base: `https://systeme.io/api/dashboard`
 - Auth: COOKIE strategy (reuses browser session)
-- Pagination: `pagination[limit]=N` (min 10), response: `{items: [...], hasMore: bool}`
+- Pagination: `pagination[limit]=N` (min 10, max 50), response: `{items: [...], hasMore: bool}`
+- Cursor pagination: `pagination[startFrom]=<lastItemId>` — works on all list endpoints
+- `sioList()` handles multi-page fetching automatically when `limit > 50`
 - Filtering: `filter[key]=value` (e.g. `filter[isActive]=true`)
 - All API calls go through browser's `fetch()` with `credentials: 'include'`
+- Offer/plan names live in `paymentItems[0].orderItem.pricePlan.name` (not `productName`)
 
 ### Browser Connection
 Two methods for connecting to systeme.io:

@@ -57,9 +57,9 @@ opencli systemeio funnel-stats <funnel-id>    # Per-step statistics:
 
 ### Sales & Payments
 ```bash
-opencli systemeio transactions --limit 50     # Sales transactions (customer, amount, date)
-                                              # NOTE: minimum limit is 10
-opencli systemeio subscriptions               # Active subscriptions (customer, status, processor)
+opencli systemeio transactions --limit 50     # Sales transactions (customer, offer, amount, date)
+opencli systemeio transactions --limit 250    # Fetch ALL transactions (multi-page, ~11s)
+opencli systemeio subscriptions               # Subscriptions (name, email, plan, amount, interval, status)
 ```
 
 ### Email Marketing
@@ -131,7 +131,8 @@ opencli systemeio subscriptions -f json
 ## Important Notes
 
 - **Authentication**: Commands use the browser's logged-in session. If commands fail, the user may need to log in again in Chrome.
-- **Pagination limit**: Minimum is 10 for most endpoints. Default is 50.
-- **Speed**: Each command takes ~5-7 seconds (browser round-trip). Plan accordingly for multi-command workflows.
+- **Pagination**: Min 10, max 50 per page, default 50. For `--limit > 50`, `sioList()` auto-paginates using cursor-based `pagination[startFrom]=<lastId>`. Use large limits freely (e.g. `--limit 500` to get all contacts).
+- **Speed**: Each command takes ~5-7 seconds (browser round-trip). Multi-page fetches add ~2s per extra page.
 - **JSON output**: Always use `-f json` when you need to parse or cross-reference data programmatically.
 - **Funnel IDs**: Users rarely know their funnel IDs. Always look up by name first using `opencli systemeio funnels`.
+- **Offer names**: Transactions show the offer/plan name from `pricePlan.name`. Subscriptions show plan, amount, and billing interval.
