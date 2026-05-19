@@ -1,7 +1,7 @@
-# OpenCLI-SIO — Systeme.io CLI Adapter
+# OpenCLI-SIO — Systeme.io & Higgsfield.ai CLI Adapters
 
 ## Project Goal
-Build a CLI interface for **systeme.io** using the OpenCLI framework. Systeme.io has a limited/poor API, so we use browser automation to scrape and interact with the platform via CLI commands. This enables AI agents (Claude, etc.) to operate systeme.io programmatically.
+Build CLI interfaces for **systeme.io** and **higgsfield.ai** using the OpenCLI framework. These sites have limited/no APIs, so we use browser automation to scrape and interact with the platforms via CLI commands. This enables AI agents (Claude, etc.) to operate them programmatically.
 
 ## Architecture (OpenCLI Framework)
 - **Adapters** live in `src/clis/<site>/` as `.ts` or `.yaml` files
@@ -68,9 +68,12 @@ opencli systemeio workflows             # Workflows
 ### API Base & Patterns
 - Base: `https://systeme.io/api/dashboard`
 - Auth: COOKIE strategy (reuses browser session)
-- Pagination: `pagination[limit]=N` (min 10), response: `{items: [...], hasMore: bool}`
+- Pagination: `pagination[limit]=N` (min 10, max 50), response: `{items: [...], hasMore: bool}`
+- Cursor pagination: `pagination[startFrom]=<lastItemId>` — works on all list endpoints
+- `sioList()` handles multi-page fetching automatically when `limit > 50`
 - Filtering: `filter[key]=value` (e.g. `filter[isActive]=true`)
 - All API calls go through browser's `fetch()` with `credentials: 'include'`
+- Offer/plan names live in `paymentItems[0].orderItem.pricePlan.name` (not `productName`)
 
 ### Browser Connection
 Two methods for connecting to systeme.io:
@@ -86,3 +89,39 @@ Helper commands:
 1. Find the API endpoint (use `scripts/explore-sio.ts` or browser DevTools)
 2. Create adapter in `src/clis/systemeio/` using `sioList()` or `sioFetch()` from `utils.ts`
 3. Run `npm run build`
+
+## Higgsfield.ai Adapters (src/clis/higgsfield/)
+
+### Available Commands
+```bash
+opencli higgsfield me                    # Account info (Clerk session)
+
+# Image generation (UI automation — ~90-120s per generation)
+opencli higgsfield generate "<prompt>"   # Generate image from text prompt
+opencli higgsfield generate "<prompt>" --count 4 --unlimited --extra-free
+opencli higgsfield generate-ref "<prompt>" "<image-path>"  # With reference image
+
+opencli higgsfield history --limit 10    # List recent generations
+opencli higgsfield get-image 1           # Get URL of most recent image
+
+# Browser connection
+opencli higgsfield setup                 # Setup guide
+opencli higgsfield browsers              # List available browsers
+opencli higgsfield launch chrome         # Launch with CDP debugging
+```
+
+### Generation Options
+- `--model`: Model slug (default: `nano_banana_2`)
+- `--count`: Number of images 1-4 (default: 1)
+- `--unlimited`: Use unlimited credits toggle (default: true)
+- `--extra-free`: Enable "Extra free gens" toggle (default: true)
+- `--wait`: Wait for completion and return URLs (default: true)
+- `--timeout`: Max seconds to wait (default: 120)
+
+### Technical Notes
+- **No REST API** — Higgsfield is fully SSR with React Server Components
+- **All commands use UI automation** (COOKIE strategy + DOM manipulation)
+- **Clerk authentication** — uses browser session cookies
+- **Timeout**: Set `OPENCLI_BROWSER_COMMAND_TIMEOUT=300` for generation commands
+- **Image CDN**: Generated images served via `images.higgs.ai` → `d8j0ntlcm91z4.cloudfront.net`
+- **Modals**: The adapter auto-dismisses promo popups (e.g. "Continue generating")
